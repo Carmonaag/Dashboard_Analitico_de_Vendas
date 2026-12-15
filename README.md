@@ -37,8 +37,8 @@ Dashboard interativo para análise de vendas com visualizações em tempo real e
 
 ```bash
 # Clone o repositório
-git clone https://github.com/Carmonaag/sales-analytics-dashboard.git
-cd sales-analytics-dashboard
+git clone https://github.com/Carmonaag/Dashboard_Analitico_de_Vendas.git
+cd Dashboard_Analitico_de_Vendas
 
 # Crie ambiente virtual
 python -m venv venv
@@ -171,7 +171,7 @@ MIT License
 ## 👤 Autor
 
 **André Garcia Carmona**
-- LinkedIn: [andré-garcia-carmona](https://www.linkedin.com/in/andré-garcia-carmona-5bbb581b5/)
+- LinkedIn: [andre-garcia-carmona](https://www.linkedin.com/in/andre-garcia-carmona/)
 - GitHub: [@Carmonaag](https://github.com/Carmonaag)
 - Email: andregcarmona@outlook.com
 

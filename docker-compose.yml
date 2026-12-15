@@ -5,6 +5,8 @@ services:
     build: .
     ports:
       - "8050:8050"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
     depends_on:
       - redis
 

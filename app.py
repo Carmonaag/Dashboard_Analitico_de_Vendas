@@ -1,8 +1,12 @@
 
+import io
+
 import dash
-from dash import html, dcc, Input, Output, State
+from dash import html, dcc, Input, Output, State, no_update
 import dash_bootstrap_components as dbc
 import pandas as pd
+
+from config import settings
 
 from components.charts import (
     create_category_sales_chart,
@@ -28,15 +32,15 @@ from utils.analytics import (
     get_top_products,
     get_trend_analysis,
 )
-from utils.data_processor import load_data, process_data
+from utils.data_processor import load_or_generate_data, process_data
 from utils.cache import get_from_cache, set_to_cache, get_cache_key
 
 # Inicializar app
 app = dash.Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 app.title = "Sales Analytics Dashboard"
 
-# Carregar e processar dados
-df = load_data('data/sales_data.csv')
+# Carregar e processar dados (com fallback sintético quando o CSV não existe)
+df = load_or_generate_data('data/sales_data.csv')
 df = process_data(df)
 
 # Layout
@@ -84,6 +88,7 @@ app.layout = dbc.Container([
 
     dbc.Row([
         dbc.Col(dbc.Button("Exportar para Excel", id="export-excel-button", color="success", className="mt-4"), md=2),
+        dcc.Download(id="download-excel"),
     ])
 
 ], fluid=True)
@@ -127,12 +132,20 @@ def update_filtered_data(start_date, end_date, category, region):
         
     return dff.to_json(date_format='iso', orient='split')
 
+def _read_filtered_df(filtered_data: str | None) -> pd.DataFrame | None:
+    if not filtered_data:
+        return None
+    return pd.read_json(io.StringIO(filtered_data), orient='split')
+
+
 @app.callback(
     Output('data-table-container', 'children'),
     Input('filtered-data-store', 'data')
 )
 def update_data_table(filtered_data):
-    dff = pd.read_json(filtered_data, orient='split')
+    dff = _read_filtered_df(filtered_data)
+    if dff is None:
+        return no_update
     return create_data_table(dff)
 
 @app.callback(
@@ -140,7 +153,9 @@ def update_data_table(filtered_data):
     Input('filtered-data-store', 'data')
 )
 def update_kpi_cards(filtered_data):
-    dff = pd.read_json(filtered_data, orient='split')
+    dff = _read_filtered_df(filtered_data)
+    if dff is None:
+        return no_update
     receita_total, total_vendas, ticket_medio = calculate_kpis(dff)
     
     kpi_cards = [
@@ -155,7 +170,9 @@ def update_kpi_cards(filtered_data):
     Input('filtered-data-store', 'data')
 )
 def update_sales_evolution_chart(filtered_data):
-    dff = pd.read_json(filtered_data, orient='split')
+    dff = _read_filtered_df(filtered_data)
+    if dff is None:
+        return no_update
     sales_evolution = get_sales_evolution(dff)
     return create_sales_evolution_chart(sales_evolution)
 
@@ -164,7 +181,9 @@ def update_sales_evolution_chart(filtered_data):
     Input('filtered-data-store', 'data')
 )
 def update_category_sales_chart(filtered_data):
-    dff = pd.read_json(filtered_data, orient='split')
+    dff = _read_filtered_df(filtered_data)
+    if dff is None:
+        return no_update
     category_sales = get_sales_by_category(dff)
     return create_category_sales_chart(category_sales)
 
@@ -173,7 +192,9 @@ def update_category_sales_chart(filtered_data):
     Input('filtered-data-store', 'data')
 )
 def update_top_products_chart(filtered_data):
-    dff = pd.read_json(filtered_data, orient='split')
+    dff = _read_filtered_df(filtered_data)
+    if dff is None:
+        return no_update
     top_products = get_top_products(dff)
     return create_top_products_chart(top_products)
 
@@ -182,7 +203,9 @@ def update_top_products_chart(filtered_data):
     Input('filtered-data-store', 'data')
 )
 def update_region_heatmap(filtered_data):
-    dff = pd.read_json(filtered_data, orient='split')
+    dff = _read_filtered_df(filtered_data)
+    if dff is None:
+        return no_update
     region_heatmap_data = get_region_heatmap_data(dff)
     return create_region_heatmap(region_heatmap_data)
 
@@ -191,7 +214,9 @@ def update_region_heatmap(filtered_data):
     Input('filtered-data-store', 'data')
 )
 def update_trend_analysis_chart(filtered_data):
-    dff = pd.read_json(filtered_data, orient='split')
+    dff = _read_filtered_df(filtered_data)
+    if dff is None:
+        return no_update
     daily_sales, trend_line = get_trend_analysis(dff)
     return create_trend_analysis_chart(daily_sales, trend_line)
 
@@ -200,22 +225,26 @@ def update_trend_analysis_chart(filtered_data):
     Input('filtered-data-store', 'data')
 )
 def update_sales_forecast_chart(filtered_data):
-    dff = pd.read_json(filtered_data, orient='split')
+    dff = _read_filtered_df(filtered_data)
+    if dff is None:
+        return no_update
     daily_sales, trend_line, future_days, future_sales = get_sales_forecast(dff)
     return create_sales_forecast_chart(daily_sales, trend_line, future_days, future_sales)
 
 @app.callback(
-    Output("export-excel-button", "n_clicks"),
+    Output("download-excel", "data"),
     Input("export-excel-button", "n_clicks"),
     State('filtered-data-store', 'data'),
     prevent_initial_call=True,
 )
 def export_to_excel(n_clicks, filtered_data):
-    if n_clicks > 0:
-        dff = pd.read_json(filtered_data, orient='split')
-        dff.to_excel("dados_exportados.xlsx", index=False)
-        print("Dados exportados para dados_exportados.xlsx")
-    return n_clicks
+    if not n_clicks:
+        return no_update
+    dff = _read_filtered_df(filtered_data)
+    if dff is None or dff.empty:
+        return no_update
+    return dcc.send_data_frame(dff.to_excel, "dados_exportados.xlsx", index=False)
 
 if __name__ == '__main__':
-    app.run_server(debug=True, port=8050)
+    runner = getattr(app, "run", app.run_server)
+    runner(debug=settings.DEBUG, port=settings.PORT)
