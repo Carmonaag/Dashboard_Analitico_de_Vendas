@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "fix/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install lightweight dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas numpy scikit-learn redis python-dotenv pytest
+      - name: Syntax check
+        run: python -m py_compile app.py config/settings.py data/generate_sample_data.py utils/analytics.py utils/cache.py utils/data_processor.py
+      - name: Run unit tests
+        run: python -m pytest -q tests/
